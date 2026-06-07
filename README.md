@@ -1,6 +1,6 @@
 # Automated Outreach Pipeline
 
-Production-style CLI pipeline for discovering similar companies, finding decision-makers, resolving verified work emails, and preparing or sending personalized outreach emails.
+Production-style CLI pipeline for discovering similar companies, finding decision-makers, enriching verified work emails through Prospeo, and preparing or sending personalized outreach emails.
 
 ## What This Project Does
 
@@ -11,8 +11,8 @@ Input:
 Pipeline:
 
 1. Ocean.io finds similar companies
-2. Prospeo finds C-level and VP-level decision-makers
-3. Eazyreach resolves verified work emails
+2. Prospeo searches for C-level and VP-level decision-makers
+3. Prospeo enriches those prospects with verified work emails
 4. Brevo sends deterministic personalized emails
 
 ## Why This Implementation Is Demo-Friendly
@@ -47,7 +47,6 @@ tests/
 - Python 3.12
 - Ocean.io API access
 - Prospeo API access
-- Eazyreach API access
 - Brevo API access
 
 Install dependencies:
@@ -67,7 +66,7 @@ Copy-Item .env.example .env
 Important notes:
 
 - `BREVO_USE_SANDBOX=true` is the safest default for a live demo.
-- `EAZYREACH_API_BASE_URL` and `EAZYREACH_EMAIL_ENDPOINT_PATH` are intentionally explicit because the public docs do not expose a stable email-resolution contract.
+- Prospeo search does not return email addresses; the pipeline automatically follows search with Prospeo bulk enrichment to retrieve verified emails.
 - `OCEAN_SEARCH_PAYLOAD_OVERRIDE` exists as a reliability valve if your Ocean account expects a different filter payload shape.
 
 ## Usage
@@ -81,7 +80,7 @@ python src/main.py company.com
 Run a dry run without sending:
 
 ```bash
-python src/main.py apple.com --dry-run
+python src/main.py company.com --dry-run
 ```
 
 ## Preflight Checks
@@ -92,12 +91,11 @@ Before the pipeline runs, it validates:
 - artifact directory setup
 - Ocean credentials
 - Prospeo credentials
-- Eazyreach adapter configuration
 - Brevo credentials and sender settings for live-send mode
 
 ## Artifact Layout
 
-Each run produces a timestamp-independent UUID directory:
+Each run produces a UUID directory:
 
 ```text
 data/runs/<run_id>/
@@ -108,11 +106,12 @@ data/runs/<run_id>/
 ├── 05_companies.json
 ├── 06_prospeo_search_raw.json
 ├── 07_prospects.json
-├── 08_eazyreach_failures.json
-├── 09_verified_emails.json
-├── 10_prepared_outreach.json
-├── 11_send_results.json
-└── 12_report.json
+├── 08_prospeo_enrichment_raw.json
+├── 09_prospeo_email_failures.json
+├── 10_verified_emails.json
+├── 11_prepared_outreach.json
+├── 12_send_results.json
+└── 13_report.json
 ```
 
 ## Reliability Decisions
@@ -160,18 +159,9 @@ The send stage is protected by:
 - an explicit runtime approval checkpoint
 - idempotency headers on Brevo requests
 
-## Eazyreach Adapter Note
+## Prospeo Email Enrichment Note
 
-The Eazyreach integration is intentionally isolated behind a clean adapter because the public docs visible during implementation exposed high-level API primitives but not a stable public email-reveal contract. You can configure:
-
-- auth header name
-- auth token prefix
-- endpoint path
-- request payload template
-- response email path
-- response status path
-
-That keeps the rest of the pipeline stable even if the Eazyreach contract changes.
+Prospeo's official `search-person` endpoint does not return email addresses. To comply with the recruiter's instruction and keep the pipeline on Prospeo only, the application uses Prospeo's `bulk-enrich-person` endpoint immediately after search and builds `VerifiedEmailRecord` objects from the returned `person.email` payloads.
 
 ## Testing
 
@@ -183,19 +173,19 @@ pytest
 
 The suite includes:
 
-- unit tests for normalization, dedupe, personalization, and Eazyreach heuristics
-- mocked integration tests for Ocean, Prospeo, Brevo, and the full dry-run pipeline
+- unit tests for normalization, dedupe, and personalization
+- mocked integration tests for Ocean, Prospeo search, Prospeo enrichment, Brevo, and the full dry-run pipeline
 
 ## Interview Talking Points
 
 - Why the architecture is modular but still intentionally single-process
 - Why deterministic copy generation is a better internship MVP than another AI dependency
-- Why Eazyreach was isolated behind a configurable adapter
+- Why Prospeo search and Prospeo enrichment are deliberately separated
 - Why Brevo sandbox mode is the safest live-demo default
 - How artifact persistence helps both debugging and demo resilience
 
 ## Known Tradeoffs
 
 - Ocean similar-company request payloads can vary by account context, so an override hook is included.
-- Eazyreach’s exact public email-resolution contract is not assumed; configuration drives the adapter.
+- Prospeo search and Prospeo enrichment are distinct paid API steps, so bounded result sets matter for both runtime and credit usage.
 - Live sending through Brevo depends on sender verification, account policy, and deliverability setup.

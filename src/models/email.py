@@ -9,7 +9,7 @@ class VerifiedEmailRecord(BaseModel):
     email: str
     status: str = "VERIFIED"
     confidence: str | None = None
-    source: str = "eazyreach"
+    source: str = "prospeo"
     raw: dict = Field(default_factory=dict)
 
     @field_validator("email")

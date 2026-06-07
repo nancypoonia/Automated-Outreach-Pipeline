@@ -1,12 +1,12 @@
-# Automated Outreach Pipeline Architecture v2
+# Automated Outreach Pipeline Architecture
 
 ## Executive Summary
 
 This project implements a production-style, CLI-driven outreach pipeline that accepts one company domain and executes four provider-backed stages:
 
 1. Ocean.io discovers similar companies.
-2. Prospeo finds senior decision-makers.
-3. Eazyreach resolves verified work emails.
+2. Prospeo searches for senior decision-makers.
+3. Prospeo enriches those decision-makers with verified work emails.
 4. Brevo sends deterministic personalized outreach emails.
 
 The implementation is intentionally optimized for live-demo reliability:
@@ -43,7 +43,6 @@ Each provider is wrapped in a small adapter:
 
 - `OceanClient`
 - `ProspeoClient`
-- `EazyreachClient`
 - `BrevoClient`
 
 These adapters use a shared `HttpClient` for retries, header-aware backoff, and structured request logging.
@@ -69,7 +68,7 @@ flowchart TD
     F --> G["Deduplicate and cap companies"]
     G --> H["Prospeo decision-maker search"]
     H --> I["Deduplicate and cap prospects"]
-    I --> J["Eazyreach email resolution"]
+    I --> J["Prospeo bulk email enrichment"]
     J --> K["Deterministic personalization"]
     K --> L["Safety checkpoint"]
     L -->|approved| M["Brevo send or sandbox send"]
@@ -82,15 +81,11 @@ flowchart TD
 
 ### Ocean.io
 
-The implementation uses the documented `warmup` and `search companies v3` endpoints, with a configurable payload override because Ocean’s public docs do not clearly expose every filter shape in machine-readable form. This keeps the default integration real while preserving a clean escape hatch for account-specific schemas.
+The implementation uses the documented `warmup` and `search companies v3` endpoints, with a configurable payload override because Ocean's public docs do not clearly expose every filter shape in machine-readable form. This keeps the default integration real while preserving a clean escape hatch for account-specific schemas.
 
 ### Prospeo
 
-The implementation uses the documented `search-person` endpoint with `company.websites.include` and `person_seniority.include` filters. Results are normalized immediately and capped per company.
-
-### Eazyreach
-
-Because the public documentation exposed to browsing does not reveal a complete email-resolution contract, the implementation isolates Eazyreach behind a configurable adapter. The rest of the pipeline remains stable even if the exact request/response schema changes.
+The implementation uses the documented `search-person` endpoint with `company.websites.include` and `person_seniority.include` filters, then follows it with the documented `bulk-enrich-person` endpoint to retrieve verified work emails. Results are normalized immediately and capped per company before enrichment.
 
 ### Brevo
 
@@ -147,6 +142,6 @@ The shared client extracts provider-specific rate-limit headers and logs them on
 
 - It is modular without being overbuilt.
 - It uses real integrations where public documentation is strong.
-- It isolates undocumented or unstable contracts behind narrow seams.
+- It keeps all people and email resolution inside Prospeo, which aligns with the recruiter's instruction.
 - It demonstrates engineering judgment around safety, cost, and compliance.
 - It leaves an obvious path to future scaling without dragging distributed-systems complexity into the internship MVP.

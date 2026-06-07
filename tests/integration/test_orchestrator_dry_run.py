@@ -1,6 +1,5 @@
 from services.brevo import BrevoClient
 from services.checkpoint import CheckpointService
-from services.eazyreach import EazyreachClient
 from services.ocean import OceanClient
 from services.orchestrator import PipelineOrchestrator
 from services.personalizer import PersonalizationService
@@ -47,7 +46,28 @@ def test_orchestrator_dry_run_persists_artifacts(settings, logger, console):
                     "pagination": {"current_page": 1, "total_page": 1},
                 }
             ),
-            make_http_result({"data": {"verified_email": "jane@peer.io", "status": "VERIFIED"}}),
+            make_http_result(
+                {
+                    "matched": [
+                        {
+                            "identifier": "prospect-1",
+                            "person": {
+                                "person_id": "abc123",
+                                "email": {
+                                    "status": "VERIFIED",
+                                    "revealed": True,
+                                    "email": "jane@peer.io",
+                                    "verification_method": "BOUNCEBAN",
+                                },
+                            },
+                            "company": {"domain": "peer.io", "name": "Peer"},
+                        }
+                    ],
+                    "not_matched": [],
+                    "invalid_datapoints": [],
+                    "total_cost": 1,
+                }
+            ),
         ]
     )
 
@@ -57,7 +77,6 @@ def test_orchestrator_dry_run_persists_artifacts(settings, logger, console):
         console=console,
         ocean_client=OceanClient(settings, fake_http, logger),
         prospeo_client=ProspeoClient(settings, fake_http, logger),
-        eazyreach_client=EazyreachClient(settings, fake_http, logger),
         brevo_client=BrevoClient(settings, fake_http, logger),
         personalization_service=PersonalizationService(settings),
         checkpoint_service=CheckpointService(console, settings),
@@ -67,4 +86,4 @@ def test_orchestrator_dry_run_persists_artifacts(settings, logger, console):
 
     assert result.prepared_count == 1
     assert result.sent_count == 0
-    assert (result.artifact_store.run_dir / "10_prepared_outreach.json").exists()
+    assert (result.artifact_store.run_dir / "11_prepared_outreach.json").exists()

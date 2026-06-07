@@ -14,14 +14,13 @@ from models.pipeline import PipelineArtifacts, PreflightCheck, RunContext, Stage
 from models.prospect import ProspectCandidate
 from services.brevo import BrevoClient
 from services.checkpoint import CheckpointService
-from services.eazyreach import EazyreachClient
 from services.ocean import OceanClient
 from services.personalizer import PersonalizationService
 from services.prospeo import ProspeoClient
 from utils.artifacts import ArtifactStore
 from utils.dedupe import dedupe_companies, dedupe_emails, dedupe_prospects
 from utils.domain import normalize_domain
-from utils.http import AuthenticationError, ProviderApiError
+from utils.http import ProviderApiError
 
 
 @dataclass
@@ -42,7 +41,6 @@ class PipelineOrchestrator:
         console: Console,
         ocean_client: OceanClient,
         prospeo_client: ProspeoClient,
-        eazyreach_client: EazyreachClient,
         brevo_client: BrevoClient,
         personalization_service: PersonalizationService,
         checkpoint_service: CheckpointService,
@@ -52,7 +50,6 @@ class PipelineOrchestrator:
         self.console = console
         self.ocean_client = ocean_client
         self.prospeo_client = prospeo_client
-        self.eazyreach_client = eazyreach_client
         self.brevo_client = brevo_client
         self.personalization_service = personalization_service
         self.checkpoint_service = checkpoint_service
@@ -154,8 +151,8 @@ class PipelineOrchestrator:
                 )
             )
 
-        self._persist(artifact_store, "11_send_results.json", sent_results)
-        self._persist(artifact_store, "12_report.json", report)
+        self._persist(artifact_store, "12_send_results.json", sent_results)
+        self._persist(artifact_store, "13_report.json", report)
 
         return PipelineResult(
             run_context=run_context,
@@ -175,28 +172,8 @@ class PipelineOrchestrator:
         report: PipelineArtifacts,
     ) -> list[PreparedOutreach]:
         company_map = {company.domain: company for company in companies}
-        resolved: list[tuple[ProspectCandidate, Any]] = []
-        failures: list[dict[str, Any]] = []
-
-        for prospect in prospects:
-            try:
-                email_record = self.eazyreach_client.resolve_verified_email(prospect)
-            except AuthenticationError:
-                raise
-            except ProviderApiError as exc:
-                failures.append({"prospect": prospect.full_name, "error": str(exc)})
-                self.logger.warning(
-                    "eazyreach_resolution_failed",
-                    extra={"stage": "eazyreach", "run_id": report.run_context.run_id, "error": str(exc)},
-                )
-                continue
-
-            if email_record is None:
-                failures.append({"prospect": prospect.full_name, "error": "No verified email returned."})
-                continue
-            resolved.append((prospect, email_record))
-
-        deduped_resolved = dedupe_emails(resolved)
+        enrichment = self.prospeo_client.enrich_verified_emails(prospects)
+        deduped_resolved = dedupe_emails(enrichment.resolved)
         resolved_for_artifacts = [
             {
                 "prospect": prospect.model_dump(mode="json"),
@@ -223,17 +200,18 @@ class PipelineOrchestrator:
                 )
             )
 
-        artifact_store.write_json("08_eazyreach_failures.json", failures)
-        artifact_store.write_json("09_verified_emails.json", resolved_for_artifacts)
-        artifact_store.write_json("10_prepared_outreach.json", prepared)
+        artifact_store.write_json("08_prospeo_enrichment_raw.json", enrichment.raw_responses)
+        artifact_store.write_json("09_prospeo_email_failures.json", enrichment.failures)
+        artifact_store.write_json("10_verified_emails.json", resolved_for_artifacts)
+        artifact_store.write_json("11_prepared_outreach.json", prepared)
 
         report.stage_summaries.append(
             StageSummary(
-                stage="eazyreach_resolution",
+                stage="prospeo_email_enrichment",
                 success=True,
                 item_count=len(deduped_resolved),
-                message="Eazyreach email resolution completed.",
-                metadata={"failures": len(failures)},
+                message="Prospeo email enrichment completed.",
+                metadata={"failures": len(enrichment.failures)},
             )
         )
         report.stage_summaries.append(
@@ -300,23 +278,6 @@ class PipelineOrchestrator:
                 name="prospeo_api_key",
                 passed=bool(self.settings.prospeo_api_key),
                 detail="Prospeo API key is configured." if self.settings.prospeo_api_key else "Missing PROSPEO_API_KEY.",
-            ),
-            PreflightCheck(
-                name="eazyreach_adapter",
-                passed=bool(
-                    self.settings.eazyreach_api_key
-                    and self.settings.eazyreach_api_base_url
-                    and self.settings.eazyreach_email_endpoint_path
-                ),
-                detail=(
-                    "Eazyreach adapter is configured."
-                    if (
-                        self.settings.eazyreach_api_key
-                        and self.settings.eazyreach_api_base_url
-                        and self.settings.eazyreach_email_endpoint_path
-                    )
-                    else "Missing one or more Eazyreach adapter settings."
-                ),
             ),
         ]
 

@@ -7,7 +7,6 @@ from rich.panel import Panel
 from config.settings import Settings
 from services.brevo import BrevoClient
 from services.checkpoint import CheckpointService
-from services.eazyreach import EazyreachClient
 from services.ocean import OceanClient
 from services.orchestrator import PipelineOrchestrator
 from services.personalizer import PersonalizationService
@@ -31,7 +30,6 @@ def run_pipeline(
         console=console,
         ocean_client=OceanClient(settings, http_client, logger),
         prospeo_client=ProspeoClient(settings, http_client, logger),
-        eazyreach_client=EazyreachClient(settings, http_client, logger),
         brevo_client=BrevoClient(settings, http_client, logger),
         personalization_service=PersonalizationService(settings),
         checkpoint_service=CheckpointService(console, settings),

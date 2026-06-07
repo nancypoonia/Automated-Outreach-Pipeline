@@ -35,7 +35,7 @@ def test_ocean_client_builds_search_request_and_normalizes(settings, logger):
     companies, _ = client.find_similar_companies("acme.com", 5)
 
     assert companies[0].domain == "peer.io"
-    assert fake_http.calls[0]["json_body"]["companiesFilters"]["includeDomains"] == ["acme.com"]
+    assert fake_http.calls[0]["json_body"]["companiesFilters"]["lookalikeDomains"] == ["acme.com"]
 
 
 def test_prospeo_client_normalizes_results(settings, logger):
@@ -69,6 +69,55 @@ def test_prospeo_client_normalizes_results(settings, logger):
     assert prospects[0].full_name == "Jane Doe"
     assert prospects[0].company_domain == "peer.io"
     assert prospects[0].provider_person_id == "abc123"
+
+
+def test_prospeo_client_enrichs_verified_emails(settings, logger):
+    from conftest import FakeHttpClient, make_http_result
+
+    prospect = ProspectCandidate(
+        full_name="Jane Doe",
+        first_name="Jane",
+        last_name="Doe",
+        linkedin_url="https://linkedin.com/in/jane-doe",
+        company_domain="peer.io",
+        company_name="Peer",
+        provider_person_id="abc123",
+        raw={"person": {"person_id": "abc123"}},
+    )
+    fake_http = FakeHttpClient(
+        [
+            make_http_result(
+                {
+                    "matched": [
+                        {
+                            "identifier": "prospect-1",
+                            "person": {
+                                "person_id": "abc123",
+                                "email": {
+                                    "status": "VERIFIED",
+                                    "revealed": True,
+                                    "email": "jane@peer.io",
+                                    "verification_method": "BOUNCEBAN",
+                                },
+                            },
+                            "company": {"domain": "peer.io", "name": "Peer"},
+                        }
+                    ],
+                    "not_matched": [],
+                    "invalid_datapoints": [],
+                    "total_cost": 1,
+                }
+            )
+        ]
+    )
+    client = ProspeoClient(settings, fake_http, logger)
+
+    enrichment = client.enrich_verified_emails([prospect])
+
+    assert len(enrichment.resolved) == 1
+    assert enrichment.resolved[0][1].email == "jane@peer.io"
+    assert fake_http.calls[0]["json_body"]["only_verified_email"] is True
+    assert fake_http.calls[0]["json_body"]["data"][0]["person_id"] == "abc123"
 
 
 def test_brevo_client_builds_sandbox_payload(settings, logger):

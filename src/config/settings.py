@@ -47,19 +47,10 @@ class Settings(BaseModel):
 
     prospeo_api_key: str | None = None
     prospeo_api_base_url: str = "https://api.prospeo.io"
-    prospeo_page_size: int = 25
+    prospeo_page_size: int = 10
     prospeo_seniorities: list[str] = Field(default_factory=lambda: list(DEFAULT_PROSPEO_SENIORITIES))
-    prospeo_company_batch_size: int = 100
-
-    eazyreach_api_key: str | None = None
-    eazyreach_api_base_url: str | None = None
-    eazyreach_email_endpoint_path: str | None = None
-    eazyreach_auth_header_name: str = "X-API-Key"
-    eazyreach_auth_prefix: str = ""
-    eazyreach_request_mode: str = "linkedin_url"
-    eazyreach_payload_template: str | None = None
-    eazyreach_response_email_path: str | None = None
-    eazyreach_response_status_path: str | None = None
+    prospeo_company_batch_size: int = 5
+    prospeo_enrich_batch_size: int = 5
 
     brevo_api_key: str | None = None
     brevo_api_base_url: str = "https://api.brevo.com"
@@ -74,12 +65,11 @@ class Settings(BaseModel):
     def normalize_log_level(cls, value: str) -> str:
         return value.upper()
 
-    @field_validator("eazyreach_request_mode")
+    @field_validator("prospeo_enrich_batch_size")
     @classmethod
-    def validate_eazyreach_request_mode(cls, value: str) -> str:
-        allowed = {"linkedin_url", "name_company"}
-        if value not in allowed:
-            raise ValueError(f"eazyreach_request_mode must be one of {sorted(allowed)}")
+    def validate_prospeo_enrich_batch_size(cls, value: int) -> int:
+        if value < 1 or value > 50:
+            raise ValueError("prospeo_enrich_batch_size must be between 1 and 50.")
         return value
 
     @classmethod
@@ -163,21 +153,7 @@ class Settings(BaseModel):
                     DEFAULT_PROSPEO_SENIORITIES,
                 ),
                 prospeo_company_batch_size=read_int("PROSPEO_COMPANY_BATCH_SIZE", 100),
-                eazyreach_api_key=os.getenv("EAZYREACH_API_KEY"),
-                eazyreach_api_base_url=os.getenv("EAZYREACH_API_BASE_URL"),
-                eazyreach_email_endpoint_path=os.getenv("EAZYREACH_EMAIL_ENDPOINT_PATH"),
-                eazyreach_auth_header_name=os.getenv(
-                    "EAZYREACH_AUTH_HEADER_NAME",
-                    "X-API-Key",
-                ),
-                eazyreach_auth_prefix=os.getenv("EAZYREACH_AUTH_PREFIX", ""),
-                eazyreach_request_mode=os.getenv(
-                    "EAZYREACH_REQUEST_MODE",
-                    "linkedin_url",
-                ),
-                eazyreach_payload_template=os.getenv("EAZYREACH_PAYLOAD_TEMPLATE"),
-                eazyreach_response_email_path=os.getenv("EAZYREACH_RESPONSE_EMAIL_PATH"),
-                eazyreach_response_status_path=os.getenv("EAZYREACH_RESPONSE_STATUS_PATH"),
+                prospeo_enrich_batch_size=read_int("PROSPEO_ENRICH_BATCH_SIZE", 50),
                 brevo_api_key=os.getenv("BREVO_API_KEY"),
                 brevo_api_base_url=os.getenv(
                     "BREVO_API_BASE_URL",
