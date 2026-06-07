@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest_tmp/
+pytest_tmp_root/
+pytest-cache-files-*/
+logs/
+data/runs/
+test_output/
